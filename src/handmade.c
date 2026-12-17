@@ -32,17 +32,25 @@ u32 xorshift32(void)
   return x;
 }
 
-// NOTE: used to be `output_sound(SoundOutputBuffer sound_buffer)`
+/*
+ * Writes the sample amplitude to both channels and advance the pointer by 2 bytes after each write.
+ * NOTE: used to be `output_sound(SoundOutputBuffer sound_buffer)`
+ */
 internal void fill_audio_buffer(AudioBuffer* audio_buffer)
 {
+  // Persists the current angle in radians of the sine wave across frames so that the wave form continues smoothly without popping or clicking.
   local f32 sine_phase = 0.0f;
 
+  // Moving write pointer starting at the beginning of the output memory buffer.
   s16* sample_cursor = audio_buffer->samples;
+  // Number of samples required to complete one full cycle of the wave.
   s32  wave_period   = audio_buffer->samples_per_second / audio_buffer->tone_hz;
 
   for (s32 sample_index = 0; sample_index < audio_buffer->sample_count; sample_index += 1)
   {
+    // Sine wave at current angle. Returns normalized float in [-1.0, 1.0]
     f32 sine_value   = sinf(sine_phase);
+    // Scale the normalized wave by the volume and quantize it to a 16-bit signed PCM integer.
     s16 sample_value = cast(s16)(sine_value * audio_buffer->tone_volume);
 
     *sample_cursor++ = sample_value; // left channel

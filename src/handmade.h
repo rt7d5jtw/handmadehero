@@ -49,6 +49,12 @@ struct OffscreenBuffer
   u32 bytes_per_pixel;
 };
 
+u32 xorshift32(void);
+internal void fill_audio_buffer(AudioBuffer* audio_buffer);
+internal void draw_random_gradient(OffscreenBuffer* offscreen_buffer, u32 x_offset, u32 y_offset);
+internal void draw_snow(u32* bitmap_memory, u32 bitmap_width, u32 bitmap_height);
+internal void game_update_and_render(AudioBuffer* audio_buffer, OffscreenBuffer* offscreen_buffer, u32 y_offset, u32 x_offset);
+
 /* Cursed Debug Print Macro for win32 and linux
  * Usage:
  *   DEBUG_LOG("Cursor positions - Play: %lu, Write: %lu", play_cursor, write_cursor);

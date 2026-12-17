@@ -1,5 +1,4 @@
-/* Forward declaration */
-#include "handmade.h"
+#include "win32_handmade.h"
 
 global LPCWSTR WIN32_WINDOW_CLASS_NAME = L"Sample Window Class";
 internal LRESULT CALLBACK win32WndProc(HWND, UINT, WPARAM, LPARAM);
@@ -20,47 +19,6 @@ internal LRESULT CALLBACK win32WndProc(HWND, UINT, WPARAM, LPARAM);
 // DirectSound variables
 global IDirectSoundBuffer* secondary_directsound_buffer;
 
-/*
-  Device-Independent Bitmaps (DIB)
-  https://learn.microsoft.com/en-us/windows/win32/gdi/device-independent-bitmaps
-*/
-
-// START OF GDI Drawing declarations {{{
-
-typedef struct Win32OffscreenBuffer Win32OffscreenBuffer;
-struct Win32OffscreenBuffer {
-  BITMAPINFO info;
-  void* pixels; // pixel array for the bitmap
-  u32 width;
-  u32 height;
-  u32 pitch;
-  u32 bytes_per_pixel;
-  HBITMAP bitmap_handle;
-  HDC frame_device_context;
-};
-
-struct Win32OffscreenBuffer win32_offscreen_buffer = {.bytes_per_pixel = 4};
-static int client_width;
-
-typedef struct Win32WindowDimensions Win32WindowDimensions;
-struct Win32WindowDimensions {
-  u32 width;
-  u32 height;
-};
-
-typedef struct Win32SoundOutput Win32SoundOutput;
-struct Win32SoundOutput {
-  int samples_per_second;
-  int bytes_per_sample;
-  int secondary_buffer_size;
-  u32 running_sample_index;
-  int tone_hz;
-  int tone_volume;
-  int wave_period;
-  f32 t_sine;
-  int latency_sample_count;
-};
-
 // clang-format off
 #  define X_INPUT_GET_STATE(name) DWORD WINAPI name(DWORD dwUserIndex, XINPUT_STATE* pState)
 typedef X_INPUT_GET_STATE(x_input_get_state);
@@ -75,6 +33,32 @@ global x_input_set_state* XInputSetState_ = XInputSetStateStub;
 #  define XInputSetState XInputSetState_
 // clang-format on
 
+/*
+ * Dynamically loads an available XInput DLL at runtime and binds the
+ * `XInputGetState` and `XInputSetState` function pointers.
+ *
+ * Why Dynamic Loading:
+ *   Linking directly against `xinput.lib` ties the executable to a single DLL
+ *   version and causes startup failures if that version is missing. Loading at
+ *   runtime lets the engine fall back gracefully across Windows versions:
+ *     1. xinput1_4.dll   - Built into Windows 8 and later.
+ *     2. Xinput1_3.dll   - Shipped with the legacy DirectX SDK redistributable.
+ *     3. Xinput9_1_0.dll - Built into Windows Vista and Windows 7.
+ *
+ * Stub Fallback:
+ *   If no XInput DLL is found—or if `GetProcAddress` fails to resolve either
+ *   symbol—the function pointers remain bound to `XInputGetStateStub` and
+ *   `XInputSetStateStub`. Those stubs safely return `ERROR_DEVICE_NOT_CONNECTED`,
+ *   preventing null-pointer calls in the main input loop.
+ *
+ * Win32 / XInput API References:
+ *   - LoadLibraryA:
+ *     https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-loadlibrarya
+ *   - GetProcAddress:
+ *     https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getprocaddress
+ *   - XInput Versions:
+ *     https://learn.microsoft.com/en-us/windows/win32/xinput/xinput-versions
+ */
 internal void win32_load_xinput(void)
 {
   HMODULE xInputLibrary = LoadLibraryA("xinput1_4.dll");
@@ -113,6 +97,42 @@ internal void win32_load_xinput(void)
     );
 typedef DIRECT_SOUND_CREATE(direct_sound_create);
 
+/*
+ * Dynamically loads DirectSound and initializes a secondary ring buffer for
+ * 16-bit stereo PCM audio playback.
+ *
+ * Initialization Steps:
+ *   1. Dynamic Loading: Loads `dsound.dll` at runtime and resolves
+ *      `DirectSoundCreate` via `GetProcAddress`, allowing the program to run
+ *      without crashing if DirectSound is unavailable on the system.
+ *
+ *   2. Audio Format (`WAVEFORMATEX`): Configures uncompressed 16-bit signed
+ *      stereo PCM (`nBlockAlign` = 4 bytes per stereo frame).
+ *
+ *   3. Cooperative Level: Sets `DSSCL_PRIORITY` on the window handle, which is
+ *      required to specify the output format of the primary buffer.
+ *
+ *   4. Primary Buffer: Requests a handle to the hardware/OS mixer using
+ *      `DSBCAPS_PRIMARYBUFFER` and calls `SetFormat` so it matches our sample
+ *      rate and bit depth without extra resampling. We never write audio data
+ *      directly to this buffer.
+ *
+ *   5. Secondary Buffer: Allocates the actual circular ring buffer
+ *      (`secondary_directsound_buffer`) of `buffer_size` bytes that our game
+ *      writes into via `win32_fill_sound_buffer`.
+ *
+ * DirectSound API References:
+ *   - DirectSoundCreate:
+ *     https://learn.microsoft.com/en-us/previous-versions/windows/desktop/mt708921(v=vs.85)
+ *   - IDirectSound8::SetCooperativeLevel:
+ *     https://learn.microsoft.com/en-us/previous-versions/windows/desktop/mt708948(v=vs.85)
+ *   - DSBUFFERDESC:
+ *     https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ee416820(v=vs.85)
+ *   - IDirectSound8::CreateSoundBuffer:
+ *     https://learn.microsoft.com/en-us/previous-versions/windows/desktop/mt708943(v=vs.85)
+ *   - IDirectSoundBuffer8::SetFormat:
+ *     https://learn.microsoft.com/en-us/previous-versions/windows/desktop/mt708936(v=vs.85)
+ */
 internal void win32_init_directsound(
     HWND window_handle,
     s32 samples_per_second,
@@ -122,12 +142,10 @@ internal void win32_init_directsound(
   HMODULE directsound_library = LoadLibraryA("dsound.dll");
   if (directsound_library)
   {
-    // https://learn.microsoft.com/en-us/previous-versions/windows/desktop/mt708921(v=vs.85)
     direct_sound_create* DirectSoundCreate = (direct_sound_create*)GetProcAddress(directsound_library, "DirectSoundCreate");
     IDirectSound* DirectSound;
 
     // Create and Initialize IDirectSound interface
-    // https://learn.microsoft.com/en-us/previous-versions/windows/desktop/mt708921(v=vs.85)
     if (DirectSoundCreate && SUCCEEDED(DirectSoundCreate(0, &DirectSound, 0)))
     {
       WAVEFORMATEX wave_format    = {0};
@@ -138,13 +156,10 @@ internal void win32_init_directsound(
       wave_format.nBlockAlign     = (wave_format.nChannels * wave_format.wBitsPerSample) / 8;
       wave_format.nAvgBytesPerSec = wave_format.nSamplesPerSec * wave_format.nBlockAlign;
 
-      // SetCooperativeLevel
-      // https://learn.microsoft.com/en-us/previous-versions/windows/desktop/mt708948(v=vs.85)#remarks
       HRESULT directsound_cooperative_level = DirectSound->lpVtbl->SetCooperativeLevel(DirectSound, window_handle, DSSCL_PRIORITY);
       if (SUCCEEDED(directsound_cooperative_level))
       {
         // Set buffer configuration for primary buffer
-        // https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ee416820(v=vs.85)
         DSBUFFERDESC buffer_description = {0};
         buffer_description.dwSize       = sizeof(buffer_description);
         buffer_description.dwFlags      = DSBCAPS_PRIMARYBUFFER;
@@ -153,12 +168,10 @@ internal void win32_init_directsound(
         IDirectSoundBuffer* primary_sound_buffer;
 
         // Create DirectSoundBuffer object to hold a sequence of audio samples
-        // https://learn.microsoft.com/en-us/previous-versions/windows/desktop/mt708943(v=vs.85)
         HRESULT directsound_buffer = DirectSound->lpVtbl->CreateSoundBuffer(DirectSound, &buffer_description, &primary_sound_buffer, 0);
         if (SUCCEEDED(directsound_buffer))
         {
           // SetFormat - sets the format of the primary sound buffer
-          // https://learn.microsoft.com/en-us/previous-versions/windows/desktop/mt708936(v=vs.85)
           HRESULT directsound_format = primary_sound_buffer->lpVtbl->SetFormat(primary_sound_buffer, &wave_format);
           if (SUCCEEDED(directsound_format))
           {
@@ -194,6 +207,17 @@ internal Win32WindowDimensions win32_get_window_dimensions(HWND window_handle)
   return dims;
 }
 
+/*
+ * Zeroes out the entire DirectSound secondary ring buffer to silence.
+ *
+ * Typically called once before starting playback so uninitialized buffer
+ * memory does not play as static or pops. Locks the full buffer from offset 0
+ * (`secondary_buffer_size` bytes), clears `region1` and `region2` byte-by-byte
+ * using `u8*` (matching the byte counts returned by `Lock`), and unlocks.
+ *
+ * DirectSound API:
+ *   - IDirectSoundBuffer8::Lock / Unlock
+ */
 internal void win32_clear_sound_buffer(Win32SoundOutput* sound_output)
 {
   VOID* region1;
@@ -233,6 +257,40 @@ internal void win32_clear_sound_buffer(Win32SoundOutput* sound_output)
   }
 }
 
+/*
+ * Copies interleaved stereo PCM audio from buffer (`source_buffer`)
+ * into DirectSound's secondary ring buffer.
+ *
+ * How DirectSound Ring Buffer Locking Works:
+ *   DirectSound plays audio continuously from a fixed-size circular buffer.
+ *   Calling `IDirectSoundBuffer::Lock` reserves a byte range (`bytes_to_write`)
+ *   starting at `byte_to_lock` so we can safely write without racing the audio
+ *   hardware. Because the buffer is circular, a write that starts near the end
+ *   and wraps around to byte 0 is split into two contiguous memory regions:
+ *     - region1: Bytes from `byte_to_lock` up to the end of the buffer.
+ *     - region2: Wrapped-around bytes starting from byte 0 (NULL / 0 bytes if
+ *                the write does not wrap).
+ *
+ * Key Variables:
+ *   - source_sample: Read pointer walking forward through `source_buffer->samples`
+ *     (the flat 16-bit signed PCM array filled by `fill_audio_buffer`).
+ *
+ *   - dest_sample: Write pointer walking through DirectSound's locked memory
+ *     (`region1`, then `region2`). Each stereo frame copies two `s16` values:
+ *     [Left][Right] (4 bytes total, matching `bytes_per_sample`).
+ *
+ *   - running_sample_index: Monotonically increasing count of total stereo
+ *     frames written since startup. In `WinMain`, this is multiplied by
+ *     `bytes_per_sample` and wrapped with `% secondary_buffer_size` to compute
+ *     the exact `byte_to_lock` offset for the next frame, keeping audio
+ *     continuous without gaps or overlaps.
+ *
+ * DirectSound API References:
+ *   - IDirectSoundBuffer8::Lock:
+ *     https://learn.microsoft.com/en-us/previous-versions/windows/desktop/mt708931(v=vs.85)
+ *   - IDirectSoundBuffer8::Unlock:
+ *     https://learn.microsoft.com/en-us/previous-versions/windows/desktop/mt708941(v=vs.85)
+ */
 internal void win32_fill_sound_buffer(
     Win32SoundOutput* sound_output,
     DWORD byte_to_lock,
@@ -263,8 +321,8 @@ internal void win32_fill_sound_buffer(
     DWORD region1_sample_count = region1_size / sound_output->bytes_per_sample;
     for (DWORD sampleIndex = 0; sampleIndex < region1_sample_count; sampleIndex += 1)
     {
-      *dest_sample++    = *source_sample++;
-      *dest_sample++    = *source_sample++;
+      *dest_sample++    = *source_sample++; // left channel
+      *dest_sample++    = *source_sample++; // right channel
       ++sound_output->running_sample_index;
     }
 
@@ -272,8 +330,8 @@ internal void win32_fill_sound_buffer(
     DWORD region2_sample_count = region2_size / sound_output->bytes_per_sample;
     for (DWORD sampleIndex = 0; sampleIndex < region2_sample_count; sampleIndex += 1)
     {
-      *dest_sample++    = *source_sample++;
-      *dest_sample++    = *source_sample++;
+      *dest_sample++    = *source_sample++; // left channel
+      *dest_sample++    = *source_sample++; // right channel
       ++sound_output->running_sample_index;
     }
 
@@ -281,7 +339,6 @@ internal void win32_fill_sound_buffer(
   }
 }
 
-typedef wchar_t wchar;
 void draw_pixel(int x, int y, u32 color)
 {
   DEBUG_LOG("Drawing pixel at [X: %d, Y: %d] with color: %u", x, y, color);
@@ -291,7 +348,10 @@ void draw_pixel(int x, int y, u32 color)
   *pixel = color;
 }
 
-/* frees previous bitmap, allocates a new bitmap buffer, initializes and sets it up */
+/*
+ * Frees previous bitmap, allocates a new bitmap buffer,
+ * initializes and sets it up.
+ */
 internal void win32_resize_dib_section(
     Win32OffscreenBuffer* offscreen_buffer,
     int width,
@@ -346,8 +406,6 @@ internal void win32_display_buffer_in_window(
       SRCCOPY
   );
 }
-
-/// }}}
 
 internal b32 win32_register_window_class(HINSTANCE h_instance)
 {
