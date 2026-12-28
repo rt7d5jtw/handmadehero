@@ -571,12 +571,22 @@ int WINAPI WinMain(
       DispatchMessage(&msg);
     }
 
-    // Xinput API
-    for (DWORD controllerIndex = 0; controllerIndex < XUSER_MAX_COUNT;
-         controllerIndex += 1)
+    int max_controller_count = XUSER_MAX_COUNT;
+    if (max_controller_count > ArrayLen(new_input->controllers))
     {
+      max_controller_count = ArrayLen(new_input->controllers);
+    }
+
+    // Xinput API
+    for (DWORD controller_index = 0;
+         controller_index < max_controller_count;
+         controller_index += 1)
+    {
+      GameControllerInput* old_controller = &old_input->controllers[controller_index];
+      GameControllerInput* new_controller = &new_input->controllers[controller_index];
+
       XINPUT_STATE controllerState;
-      if (XInputGetState(controllerIndex, &controllerState) == ERROR_SUCCESS)
+      if (XInputGetState(controller_index, &controllerState) == ERROR_SUCCESS)
       {
         // Controller is plugged in
         XINPUT_GAMEPAD* pad = &controllerState.Gamepad;
@@ -585,14 +595,24 @@ int WINAPI WinMain(
         b32 down         = pad->wButtons & XINPUT_GAMEPAD_DPAD_DOWN;
         b32 left         = pad->wButtons & XINPUT_GAMEPAD_DPAD_LEFT;
         b32 right        = pad->wButtons & XINPUT_GAMEPAD_DPAD_RIGHT;
+
         b32 start        = pad->wButtons & XINPUT_GAMEPAD_START;
         b32 back         = pad->wButtons & XINPUT_GAMEPAD_BACK;
+
         b32 leftShoulder = pad->wButtons & XINPUT_GAMEPAD_LEFT_SHOULDER;
         b32 righthoulder = pad->wButtons & XINPUT_GAMEPAD_RIGHT_SHOULDER;
+
         b32 buttonA      = pad->wButtons & XINPUT_GAMEPAD_A;
         b32 buttonB      = pad->wButtons & XINPUT_GAMEPAD_B;
         b32 buttonX      = pad->wButtons & XINPUT_GAMEPAD_X;
         b32 buttonY      = pad->wButtons & XINPUT_GAMEPAD_Y;
+
+        win32_process_xinput_digital_button(pad->wButtons, &old_controller->down, &new_controller->down, XINPUT_GAMEPAD_A);
+        win32_process_xinput_digital_button(pad->wButtons, &old_controller->right, &new_controller->right, XINPUT_GAMEPAD_B);
+        win32_process_xinput_digital_button(pad->wButtons, &old_controller->left, &new_controller->left, XINPUT_GAMEPAD_X);
+        win32_process_xinput_digital_button(pad->wButtons, &old_controller->up, &new_controller->up, XINPUT_GAMEPAD_Y);
+        win32_process_xinput_digital_button(pad->wButtons, &old_controller->left_shoulder, &new_controller->left_shoulder, XINPUT_GAMEPAD_LEFT_SHOULDER);
+        win32_process_xinput_digital_button(pad->wButtons, &old_controller->right_shoulder, &new_controller->right_shoulder, XINPUT_GAMEPAD_RIGHT_SHOULDER);
 
         s16 stickX = pad->sThumbLX;
         s16 stickY = pad->sThumbLY;
@@ -853,4 +873,15 @@ win32WndProc(HWND window_handle, UINT msg, WPARAM wParam, LPARAM lParam)
     }
   }
   return result;
+}
+
+internal void win32_process_xinput_digital_button(
+  DWORD xinput_button_state,
+  GameButtonState* old_state,
+  GameButtonState* new_state,
+  DWORD button_bit
+)
+{
+  new_state->ended_down = ((xinput_button_state & button_bit) == button_bit);
+  new_state->half_transition_count = (old_state->ended_down != new_state->ended_down) ? 1 : 0;
 }
