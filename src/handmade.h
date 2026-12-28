@@ -53,11 +53,57 @@ struct OffscreenBuffer
   u32 bytes_per_pixel;
 };
 
+typedef struct GameButtonState GameButtonState;
+struct GameButtonState
+{
+  s32 half_transition_count;
+  b32 ended_down;
+};
+
+typedef struct GameControllerInput GameControllerInput;
+struct GameControllerInput
+{
+  b32 is_analog;
+
+  f32 start_x;
+  f32 start_y;
+
+  f32 min_x;
+  f32 min_y;
+
+  f32 max_x;
+  f32 max_y;
+
+  f32 end_x;
+  f32 end_y;
+
+  union
+  {
+    GameButtonState buttons[6];
+    struct
+    {
+      GameButtonState up;
+      GameButtonState down;
+      GameButtonState left;
+      GameButtonState right;
+      GameButtonState left_shoulder;
+      GameButtonState right_shoulder;
+    };
+  };
+};
+
+typedef struct GameInput GameInput;
+struct GameInput
+{
+  GameControllerInput controllers[4];
+};
+
+
 u32 xorshift32(void);
 internal void fill_audio_buffer(AudioBuffer* audio_buffer);
 internal void draw_random_gradient(OffscreenBuffer* offscreen_buffer, u32 x_offset, u32 y_offset);
 internal void draw_snow(u32* bitmap_memory, u32 bitmap_width, u32 bitmap_height);
-internal void game_update_and_render(AudioBuffer* audio_buffer, OffscreenBuffer* offscreen_buffer);
+internal void game_update_and_render(GameInput *input, AudioBuffer* audio_buffer, OffscreenBuffer* offscreen_buffer);
 
 /* Cursed Debug Print Macro for win32 and linux
  * Usage:

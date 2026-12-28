@@ -554,6 +554,7 @@ int WINAPI WinMain(
 
   while (running)
   {
+    GameInput input = {0};
     HDC device_context = GetDC(window_handle);
 
     // Run the message loop
@@ -654,6 +655,7 @@ int WINAPI WinMain(
     audio_buffer.tone_volume = 3000;
 
     game_update_and_render(
+      &input,
       &audio_buffer,
       &offscreen_buffer
     );

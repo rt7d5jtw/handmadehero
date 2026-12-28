@@ -145,12 +145,29 @@ internal void draw_snow(u32* bitmap_memory, u32 bitmap_width, u32 bitmap_height)
 }
 
 internal void game_update_and_render(
+    GameInput *input,
     AudioBuffer* audio_buffer,
     OffscreenBuffer* offscreen_buffer
 )
 {
   static u32 x_offset = 0;
   static u32 y_offset = 0;
+
+  GameControllerInput* input0 = &input->controllers[0];
+  if (input0->is_analog)
+  {
+    x_offset += (int)(4.0f * input0->end_x);
+    //tone_hz = 256 + (int)(128.0f * (input0->end_y));
+  }
+  else
+  {
+    // handle digital movement tuning
+  }
+
+  if (input0->down.ended_down)
+  {
+    y_offset += 1; // Move the gradient down when the down button is pressed
+  }
 
   fill_audio_buffer(audio_buffer);
   draw_random_gradient(
