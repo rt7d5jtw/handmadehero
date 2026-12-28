@@ -149,11 +149,12 @@ internal void draw_snow(u32* bitmap_memory, u32 bitmap_width, u32 bitmap_height)
 
 internal void game_update_and_render(
     AudioBuffer* audio_buffer,
-    OffscreenBuffer* offscreen_buffer,
-    u32 y_offset,
-    u32 x_offset
+    OffscreenBuffer* offscreen_buffer
 )
 {
+  static u32 x_offset = 0;
+  static u32 y_offset = 0;
+
   fill_audio_buffer(audio_buffer);
   draw_random_gradient(
     offscreen_buffer,

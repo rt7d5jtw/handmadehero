@@ -3,19 +3,6 @@
 global LPCWSTR WIN32_WINDOW_CLASS_NAME = L"Sample Window Class";
 internal LRESULT CALLBACK win32WndProc(HWND, UINT, WPARAM, LPARAM);
 
-#  define _CRT_SECURE_NO_WARNINGS
-#  define _CRT_SECURE_NO_DEPRECATE
-
-#  ifndef UNICODE
-#    define UNICODE
-#  endif
-
-#  define WINDOW_WIDTH  1480
-#  define WINDOW_HEIGHT 860
-
-#  define GetlParamX(lp) ((int)(short)LOWORD(lp))
-#  define GetlParamY(lp) ((int)(short)HIWORD(lp))
-
 // DirectSound variables
 global IDirectSoundBuffer* secondary_directsound_buffer;
 
@@ -536,17 +523,11 @@ int WINAPI WinMain(
   GetClientRect(window_handle, &rect);
   client_width = rect.right - rect.left;
 
-  u32 x_offset = 0;
-  u32 y_offset = 0;
-
   Win32SoundOutput sound_output      = {0};
   sound_output.samples_per_second    = 48000;
   sound_output.bytes_per_sample      = sizeof(s16) * 2;
   sound_output.secondary_buffer_size = 2 * sound_output.samples_per_second * sound_output.bytes_per_sample;
   sound_output.running_sample_index  = 0;
-  sound_output.tone_hz               = 256;
-  sound_output.tone_volume           = 3000;
-  sound_output.wave_period           = sound_output.samples_per_second / sound_output.tone_hz;
   sound_output.latency_sample_count  = sound_output.samples_per_second / 15;
 
   b32 sound_is_playing = 0;
@@ -615,12 +596,6 @@ int WINAPI WinMain(
 
         s16 stickX = pad->sThumbLX;
         s16 stickY = pad->sThumbLY;
-
-        x_offset += stickX / 4096;
-        y_offset += stickY / 4096;
-
-        sound_output.tone_hz     = 512 + (int)(256.0f * ((f32)stickY / 30000.0f));
-        sound_output.wave_period = sound_output.samples_per_second / sound_output.tone_hz;
       }
       else
       {
@@ -681,9 +656,7 @@ int WINAPI WinMain(
 
     game_update_and_render(
       &audio_buffer,
-      &offscreen_buffer,
-      y_offset,
-      x_offset
+      &offscreen_buffer
     );
 
     if (sound_is_valid)

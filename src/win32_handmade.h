@@ -1,5 +1,21 @@
 #include "handmade.h"
 
+#ifndef WIN32_HANDMADE_H
+#define WIN32_HANDMADE_H
+
+#  define _CRT_SECURE_NO_WARNINGS
+#  define _CRT_SECURE_NO_DEPRECATE
+
+#  ifndef UNICODE
+#    define UNICODE
+#  endif
+
+#  define WINDOW_WIDTH  1480
+#  define WINDOW_HEIGHT 860
+
+#  define GetlParamX(lp) ((int)(short)LOWORD(lp))
+#  define GetlParamY(lp) ((int)(short)HIWORD(lp))
+
 typedef wchar_t wchar;
 
 /*
@@ -34,10 +50,6 @@ struct Win32SoundOutput {
   int bytes_per_sample;
   int secondary_buffer_size;
   u32 running_sample_index;
-  int tone_hz;
-  int tone_volume;
-  int wave_period;
-  f32 t_sine;
   int latency_sample_count;
 };
 
@@ -54,3 +66,5 @@ internal void win32_display_buffer_in_window(Win32OffscreenBuffer* buffer, HDC d
 internal b32 win32_register_window_class(HINSTANCE h_instance);
 internal b32 win32_create_window(HINSTANCE h_instance, LPCWSTR window_class_name, LPCWSTR window_name, int window_width, int window_height);
 internal b32 win32_init_offscreen_buffer(u32 width, u32 height);
+
+#endif /* WIN32_HANDMADE_H */

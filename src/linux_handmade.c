@@ -685,13 +685,6 @@ int main(void)
         audio_buffer.samples            = sound_output.samples;
 
         // write audio frames
-        //game_update_and_render(
-        //    &audio_buffer,
-        //    &offscreen_buffer,
-        //    y_offset,
-        //    x_offset
-        //);
-
         fill_audio_buffer(&audio_buffer);
 
         snd_pcm_sframes_t frames_written = snd_pcm_writei(sound_output.pcm_handle, sound_output.samples, frames_ready);
