@@ -64,7 +64,7 @@ internal void win32_display_buffer_in_window(Win32OffscreenBuffer* buffer, HDC d
 
 
 internal b32 win32_register_window_class(HINSTANCE h_instance);
-internal b32 win32_create_window(HINSTANCE h_instance, LPCWSTR window_class_name, LPCWSTR window_name, int window_width, int window_height);
-internal b32 win32_init_offscreen_buffer(u32 width, u32 height);
+internal b32 win32_create_window(HINSTANCE h_instance, LPCWSTR window_class_name, LPCWSTR window_name, int window_width, int window_height, HWND* window_handle_out);
+internal b32 win32_init_offscreen_buffer(Arena* arena, u32 width, u32 height);
 
 #endif /* WIN32_HANDMADE_H */

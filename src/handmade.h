@@ -10,6 +10,10 @@
 #include "arena.h"
 #include "wav.h"
 
+// max resolution: 3840 * 2160 * 4 bytes = ~33 MB
+#define MAX_WIDTH 3840
+#define MAX_HEIGHT 2160
+
 #if defined(_WIN32)
 #  include <windows.h>
 #  include <dsound.h>

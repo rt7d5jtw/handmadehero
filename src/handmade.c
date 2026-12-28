@@ -11,11 +11,8 @@
 /* main loop */
 global b32 running = true;
 global u32 active_prng_seed = 123456789;
-// max resolution: 3840 * 2160 * 4 bytes = ~33 MB
-global read_only s32 MAX_WIDTH = 3840;
-global read_only s32 MAX_HEIGHT = 2160;
 // 4 bytes for 32-bit color depth (e.g. BGRA)
-global read_only u32 BYTES_PER_PIXEL = 4;
+#define BYTES_PER_PIXEL 4
 
 // Xorshift RNGs
 // https://excamera.com/sphinx/article-xorshift.html

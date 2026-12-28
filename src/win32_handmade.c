@@ -415,20 +415,17 @@ internal b32 win32_register_window_class(HINSTANCE h_instance)
 }
 
 
-internal b32 win32_create_window(HINSTANCE h_instance, LPCWSTR window_class_name, LPCWSTR window_name, int window_width, int window_height)
+internal b32 win32_create_window(HINSTANCE h_instance, LPCWSTR window_class_name, LPCWSTR window_name, int window_width, int window_height, HWND* window_handle_out)
 {
   DWORD extended_window_style    = WS_EX_CLIENTEDGE;
-  LPCWSTR window_name            = window_name;
   DWORD window_style             = WS_OVERLAPPEDWINDOW;
   int window_x                   = CW_USEDEFAULT; // horizontal position of the window
   int window_y                   = CW_USEDEFAULT; // vertical position of the window
-  int window_width               = WINDOW_WIDTH;
-  int window_height              = WINDOW_HEIGHT;
   HWND window_parent             = NULL;
   HMENU window_menu              = NULL;
   LPVOID window_create_parameter = NULL;
 
-  window_handle = CreateWindowExW(
+  *window_handle_out = CreateWindowExW(
       extended_window_style,
       window_class_name,
       window_name,
@@ -443,14 +440,14 @@ internal b32 win32_create_window(HINSTANCE h_instance, LPCWSTR window_class_name
       window_create_parameter
   );
 
-  return window_handle != NULL;
+  return *window_handle_out != NULL;
 }
 
-internal b32 win32_init_offscreen_buffer(u32 width, u32 height)
+internal b32 win32_init_offscreen_buffer(Arena* arena, u32 width, u32 height)
 {
   BITMAPINFO *bitmap_info = &win32_offscreen_buffer.info;
 
-  bitmap_info->bmiHeader.biSize        = sizeof(info->bmiHeader);
+  bitmap_info->bmiHeader.biSize        = sizeof(bitmap_info->bmiHeader);
   bitmap_info->bmiHeader.biPlanes      = 1;
   bitmap_info->bmiHeader.biBitCount    = 32;
   bitmap_info->bmiHeader.biCompression = BI_RGB;
@@ -463,16 +460,16 @@ internal b32 win32_init_offscreen_buffer(u32 width, u32 height)
 
   usize max_buffer_size = (usize)width * (usize)height * (usize)BYTES_PER_PIXEL;
 
-  Arena* arena = {0};
-  u8* pixels   = push_array(arena, u8, max_buffer_size);
+  u8* pixels = PushArray(arena, u8, max_buffer_size);
   if (pixels == NULL)
   {
-    false;
+    return false;
   }
 
   win32_offscreen_buffer.pixels = pixels;
 
-  return win32_resize_dib_section(&win32_offscreen_buffer, 1280, 720);
+  win32_resize_dib_section(&win32_offscreen_buffer, 1280, 720);
+  return 1;
 }
 
 /**
@@ -503,13 +500,15 @@ int WINAPI WinMain(
     return 1;
   }
 
-  if (!win32_create_window(hInstance, WIN32_WINDOW_CLASS_NAME, L"Handmade Hero", WINDOW_WIDTH, WINDOW_HEIGHT))
+  HWND window_handle = NULL;
+  if (!win32_create_window(hInstance, WIN32_WINDOW_CLASS_NAME, L"Handmade Hero", WINDOW_WIDTH, WINDOW_HEIGHT, &window_handle))
   {
     MessageBoxW(NULL, L"Window Creation Failed!", L"Error!", MB_ICONEXCLAMATION | MB_OK);
     return GetLastError();
   }
 
-  if (!win32_init_offscreen_buffer((u32)WINDOW_WIDTH, (u32)WINDOW_HEIGHT))
+  Arena arena = {0};
+  if (!win32_init_offscreen_buffer(&arena, (u32)WINDOW_WIDTH, (u32)WINDOW_HEIGHT))
   {
     MessageBoxW(NULL, L"Offscreen Buffer Initialization Failed!", L"Error!", MB_ICONEXCLAMATION | MB_OK);
     return 1;
@@ -651,8 +650,8 @@ int WINAPI WinMain(
     audio_buffer.samples_per_second = sound_output.samples_per_second;
     audio_buffer.sample_count = bytes_to_write / sound_output.bytes_per_sample;
     audio_buffer.samples = samples;
-    audio_buffer.tone_hz = sound_output.tone_hz;
-    audio_buffer.tone_volume = sound_output.tone_volume;
+    audio_buffer.tone_hz = 256;
+    audio_buffer.tone_volume = 3000;
 
     game_update_and_render(
       &audio_buffer,
@@ -672,9 +671,6 @@ int WINAPI WinMain(
     Win32WindowDimensions dims = win32_get_window_dimensions(window_handle);
     win32_display_buffer_in_window(&win32_offscreen_buffer, device_context, dims.width, dims.height);
     ReleaseDC(window_handle, device_context);
-
-    ++x_offset;
-    y_offset += 2;
 
     /*
      InvalidateRect marks a section of the window invalid and
