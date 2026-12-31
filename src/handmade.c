@@ -157,7 +157,7 @@ internal void game_update_and_render(
   if (input0->is_analog)
   {
     x_offset += (int)(4.0f * input0->end_x);
-    //tone_hz = 256 + (int)(128.0f * (input0->end_y));
+    //tone_hz = 255 + (int)(128.0f * (input0->end_y));
   }
   else
   {

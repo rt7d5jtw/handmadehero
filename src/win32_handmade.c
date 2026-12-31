@@ -472,6 +472,17 @@ internal b32 win32_init_offscreen_buffer(Arena* arena, u32 width, u32 height)
   return 1;
 }
 
+internal void win32_process_xinput_digital_button(
+  DWORD xinput_button_state,
+  GameButtonState* old_state,
+  GameButtonState* new_state,
+  DWORD button_bit
+)
+{
+  new_state->ended_down = ((xinput_button_state & button_bit) == button_bit);
+  new_state->half_transition_count = (old_state->ended_down != new_state->ended_down) ? 1 : 0;
+}
+
 /**
  * Entrypoint for Windows
  * https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-winmain
@@ -552,9 +563,12 @@ int WINAPI WinMain(
   offscreen_buffer.height = win32_offscreen_buffer.height;
   offscreen_buffer.memory = win32_offscreen_buffer.pixels;
 
+  GameInput input[2] = {0};
+  GameInput *new_input = &input[0];
+  GameInput *old_input = &input[1];
+
   while (running)
   {
-    GameInput input = {0};
     HDC device_context = GetDC(window_handle);
 
     // Run the message loop
@@ -571,7 +585,7 @@ int WINAPI WinMain(
       DispatchMessage(&msg);
     }
 
-    int max_controller_count = XUSER_MAX_COUNT;
+    DWORD max_controller_count = XUSER_MAX_COUNT;
     if (max_controller_count > ArrayLen(new_input->controllers))
     {
       max_controller_count = ArrayLen(new_input->controllers);
@@ -614,8 +628,35 @@ int WINAPI WinMain(
         win32_process_xinput_digital_button(pad->wButtons, &old_controller->left_shoulder, &new_controller->left_shoulder, XINPUT_GAMEPAD_LEFT_SHOULDER);
         win32_process_xinput_digital_button(pad->wButtons, &old_controller->right_shoulder, &new_controller->right_shoulder, XINPUT_GAMEPAD_RIGHT_SHOULDER);
 
-        s16 stickX = pad->sThumbLX;
-        s16 stickY = pad->sThumbLY;
+        f32 x;
+        if (pad->sThumbLX < 0)
+        {
+          x = (f32)pad->sThumbLX / 32768.0f;
+        }
+        else
+        {
+          x = (f32)pad->sThumbLX / 32767.0f;
+        }
+
+        f32 y;
+        if (pad->sThumbLY < 0)
+        {
+          y = (f32)pad->sThumbLY / 32768.0f;
+        }
+        else
+        {
+          y = (f32)pad->sThumbLY / 32767.0f;
+        }
+        new_controller->start_x = old_controller->end_x;
+        new_controller->start_y = old_controller->end_y;
+
+        new_controller->min_x = new_controller->max_x = new_controller->end_x = x;
+        new_controller->min_y = new_controller->max_y = new_controller->end_y = y;
+
+        new_controller->is_analog = true;
+
+        //s16 stickX = pad->sThumbLX;
+        //s16 stickY = pad->sThumbLY;
       }
       else
       {
@@ -675,7 +716,7 @@ int WINAPI WinMain(
     audio_buffer.tone_volume = 3000;
 
     game_update_and_render(
-      &input,
+      new_input,
       &audio_buffer,
       &offscreen_buffer
     );
@@ -732,6 +773,10 @@ int WINAPI WinMain(
 
     last_counter = end_counter;
     last_cycle_count = end_cycle_count;
+
+    GameInput *temp = new_input;
+    new_input = old_input;
+    old_input = temp;
   }
 
   return cast(int)msg.wParam;
@@ -873,15 +918,4 @@ win32WndProc(HWND window_handle, UINT msg, WPARAM wParam, LPARAM lParam)
     }
   }
   return result;
-}
-
-internal void win32_process_xinput_digital_button(
-  DWORD xinput_button_state,
-  GameButtonState* old_state,
-  GameButtonState* new_state,
-  DWORD button_bit
-)
-{
-  new_state->ended_down = ((xinput_button_state & button_bit) == button_bit);
-  new_state->half_transition_count = (old_state->ended_down != new_state->ended_down) ? 1 : 0;
 }

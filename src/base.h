@@ -172,6 +172,8 @@
 // searchable typecast
 #define cast(type) (type)
 
+#define ArrayLen(array) (sizeof(array) / sizeof((array)[0]))
+
 // Byte constants
 #  define KiB(x) ((x) << 10)
 #  define MiB(x) ((x) << 20)
